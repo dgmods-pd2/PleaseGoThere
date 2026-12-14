@@ -11,7 +11,7 @@ end
 
 local pgt_original_playerstandard_getinteractiontarget = PlayerStandard._get_interaction_target
 function PlayerStandard:_get_interaction_target(char_table, my_head_pos, cam_fwd)
-	if _secondary then
+	if _secondary or (managers.hud and managers.hud.gcw_get_my_custom_waypoint and managers.hud:gcw_get_my_custom_waypoint()) then
 		for _, u_data in pairs(managers.enemy:all_civilians() or {}) do
 			local unit = u_data.unit
 			if alive(unit) and unit:base().pgt_is_being_moved == self._unit then
@@ -49,15 +49,18 @@ function PlayerStandard:_get_intimidation_action(prime_target, char_table, amoun
 		local t = TimerManager:game():time()
 		if not self._intimidate_t or t - self._intimidate_t > tweak_data.player.movement_state.interaction_delay then
 			self._intimidate_t = t
+			local wp_position = managers.hud and managers.hud.gcw_get_my_custom_waypoint and managers.hud:gcw_get_my_custom_waypoint()
+			local same_dst = wp_position and prime_target_base.pgt_destination and mvector3.equal(wp_position, prime_target_base.pgt_destination)
+			local send = secondary or (wp_position ~= nil and not same_dst)
+
 			if Network:is_server() then
 				CivilianLogicSurrender.pgt_reset_rebellion(target_unit:brain()._logic_data)
 			else
-				managers.network:session():send_to_host('long_dis_interaction', target_unit, 0, self._unit, secondary)
+				managers.network:session():send_to_host('long_dis_interaction', target_unit, 0, self._unit, send)
 			end
 
-			if secondary then
+			if send then
 				-- send
-				local wp_position = managers.hud and managers.hud.gcw_get_my_custom_waypoint and managers.hud:gcw_get_my_custom_waypoint()
 				if not wp_position then
 					if Network:is_server() then
 						target_unit:brain():on_hostage_move_interaction(nil, 'stay')
@@ -65,8 +68,6 @@ function PlayerStandard:_get_intimidation_action(prime_target, char_table, amoun
 					return 'stop', false, prime_target
 				end
 
-				local old_dst = prime_target_base.pgt_destination
-				local same_dst = old_dst and mvector3.equal(wp_position, old_dst)
 				if not same_dst then
 					prime_target_base.pgt_destination = mvector3.copy(wp_position)
 					_restart(target_unit)
